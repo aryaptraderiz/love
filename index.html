@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>for you</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&display=swap');
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #0a0a0a;
+      overflow: hidden;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+
+    canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+    }
+
+    .overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 60px;
+      pointer-events: none;
+    }
+
+    .quote {
+      color: rgba(255, 255, 255, 0.55);
+      font-size: clamp(13px, 2vw, 16px);
+      font-style: italic;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      text-align: center;
+      max-width: 320px;
+      line-height: 1.8;
+      opacity: 0;
+      animation: fadeUp 2s ease 1.5s forwards;
+    }
+
+    .dot-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 20px;
+      opacity: 0;
+      animation: fadeUp 2s ease 2.2s forwards;
+    }
+
+    .dot {
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: rgba(200, 100, 120, 0.5);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="overlay">
+  <p class="quote">"some things don't need words —<br>they just need to be felt."</p>
+  <div class="dot-row">
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, cx, cy, scale;
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  scale = Math.min(W, H) / 28;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Heart math
+function hx(t) { return 16 * Math.pow(Math.sin(t), 3); }
+function hy(t) { return 13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t); }
+
+// Pre-compute points
+const N = 800;
+const pts = [];
+for (let i = 0; i < N; i++) {
+  const t = (i / N) * Math.PI * 2;
+  pts.push({ x: hx(t), y: hy(t) });
+}
+
+// Particles
+const particles = [];
+class Particle {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = (Math.random() - 0.5) * 1.2;
+    this.vy = -Math.random() * 1.5 - 0.5;
+    this.life = 1;
+    this.decay = Math.random() * 0.012 + 0.006;
+    this.r = Math.random() * 2.5 + 0.5;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.015;
+    this.life -= this.decay;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.6;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = `hsl(${340 + Math.random()*30}, 70%, 75%)`;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Stars
+const stars = [];
+for (let i = 0; i < 120; i++) {
+  stars.push({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() * 1.2 + 0.2,
+    a: Math.random(),
+    speed: Math.random() * 0.008 + 0.002,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+let pulse = 0;
+let frame = 0;
+let drawProgress = 0;
+
+function draw() {
+  requestAnimationFrame(draw);
+  frame++;
+
+  // Background fade
+  ctx.fillStyle = 'rgba(10, 10, 10, 0.18)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars
+  stars.forEach(s => {
+    s.phase += s.speed;
+    const alpha = (Math.sin(s.phase) * 0.5 + 0.5) * 0.6 + 0.1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // Pulse animation (grows in first 120 frames)
+  pulse += 0.04;
+  const breathe = 1 + Math.sin(pulse) * 0.025;
+  const s = scale * breathe;
+
+  // Draw progress (reveal animation)
+  if (drawProgress < N) drawProgress += 6;
+  const total = Math.min(Math.floor(drawProgress), N);
+
+  // Glow layers
+  for (let layer = 3; layer >= 0; layer--) {
+    ctx.save();
+    ctx.shadowBlur = 18 + layer * 12;
+    ctx.shadowColor = `rgba(220, 60, 90, ${0.12 + layer * 0.04})`;
+    ctx.strokeStyle = `rgba(200, 50, 80, ${0.06 + layer * 0.05})`;
+    ctx.lineWidth = 1.5 + layer * 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < total; i++) {
+      const px = cx + pts[i].x * s;
+      const py = cy - pts[i].y * s + s * 0.5;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    if (total === N) ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Main stroke — gradient along path
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  for (let i = 1; i < total; i++) {
+    const t = i / N;
+    const hue = 340 + t * 25;
+    ctx.strokeStyle = `hsla(${hue}, 75%, 65%, 0.85)`;
+    ctx.beginPath();
+    const px0 = cx + pts[i-1].x * s;
+    const py0 = cy - pts[i-1].y * s + s * 0.5;
+    const px1 = cx + pts[i].x * s;
+    const py1 = cy - pts[i].y * s + s * 0.5;
+    ctx.moveTo(px0, py0);
+    ctx.lineTo(px1, py1);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Spawn particles from heart outline
+  if (frame % 3 === 0 && total === N) {
+    const idx = Math.floor(Math.random() * N);
+    const px = cx + pts[idx].x * s;
+    const py = cy - pts[idx].y * s + s * 0.5;
+    particles.push(new Particle(px, py));
+  }
+
+  // Update & draw particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    particles[i].draw();
+    if (particles[i].life <= 0) particles.splice(i, 1);
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
